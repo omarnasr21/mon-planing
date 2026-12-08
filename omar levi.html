@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Mon planning</title>
+<meta name="claude:search" content="Application de planning personnel en français : on ajoute des tâches avec date, heure, durée, catégorie et priorité, puis on les suit jour par jour. Elle calcule le temps planifié, signale les chevauchements et mémorise les données dans le navigateur. Ressemble à un agenda ou un gestionnaire de tâches.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{
+  box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+  --bg:#eef2f4;--surface:#fff;--ink:#14232e;--muted:#5b6b76;--line:#d3dde3;
+  --accent:#0f6b73;--accent-ink:#fff;--warn:#b4531a;--done:#8a9aa4;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f1a21;--surface:#17252e;--ink:#e6eef2;--muted:#93a5b0;--line:#2a3b46;
+  --accent:#4fc1c9;--accent-ink:#06242a;--warn:#f0a066;--done:#6c808c;}}
+:root[data-theme="dark"]{--bg:#0f1a21;--surface:#17252e;--ink:#e6eef2;--muted:#93a5b0;--line:#2a3b46;--accent:#4fc1c9;--accent-ink:#06242a;--warn:#f0a066;--done:#6c808c}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Avenir Next","Segoe UI",system-ui,sans-serif}
+main{max-width:920px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:2rem;margin:0 0 4px;letter-spacing:-.02em}
+.sub{color:var(--muted);margin:0 0 20px}
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-bottom:16px}
+.day{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:10px;padding:8px 2px;cursor:pointer;font:inherit;text-align:center}
+.day small{display:block;color:var(--muted);font-size:.75rem}
+.day b{font-size:1.1rem}
+.day[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.day[aria-pressed="true"] small{color:inherit}
+.day i{display:block;height:4px;width:4px;border-radius:50%;background:var(--warn);margin:2px auto 0;visibility:hidden}
+.day.has i{visibility:visible}
+.nav{display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
+.nav h2{font-size:1.15rem;margin:0;flex:1;min-width:180px;text-transform:capitalize}
+button{font:inherit;cursor:pointer}
+.btn{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:8px;padding:6px 12px}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.grid{display:grid;grid-template-columns:300px 1fr;gap:20px;align-items:start}
+@media(max-width:760px){.grid{grid-template-columns:1fr}}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px}
+form{display:grid;gap:10px}
+label{display:grid;gap:3px;font-size:.9rem;color:var(--muted)}
+input,select{font:inherit;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);width:100%}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stats{display:flex;gap:16px;margin-bottom:12px;flex-wrap:wrap}
+.stats div{flex:1;min-width:110px}
+.stats strong{display:block;font-size:1.4rem}
+.stats span{color:var(--muted);font-size:.85rem}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-bottom:16px}
+.bar div{height:100%;background:var(--accent);width:0;transition:width .3s}
+ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+li{display:grid;grid-template-columns:auto 76px 1fr auto;gap:10px;align-items:center;border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:10px;padding:10px;background:var(--bg)}
+li.p-haute{border-left-color:var(--warn)}
+li.p-basse{border-left-color:var(--done)}
+li.fait .titre{text-decoration:line-through;color:var(--done)}
+.heure{font-variant-numeric:tabular-nums;font-size:.9rem;color:var(--muted);line-height:1.3}
+.titre{font-weight:600}
+.meta{font-size:.82rem;color:var(--muted)}
+.conflit{color:var(--warn);font-weight:600}
+li input[type=checkbox]{width:20px;height:20px}
+.suppr{border:0;background:none;color:var(--muted);font-size:1.2rem;padding:4px 8px}
+.vide{text-align:center;color:var(--muted);padding:28px 8px}
+@media(prefers-reduced-motion:reduce){.bar div{transition:none}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Mon planning</h1>
+  <p class="sub">Planifiez vos journées, suivez ce qui est fait et repérez les chevauchements.</p>
+
+  <div class="week" id="semaine" role="group" aria-label="Jours de la semaine"></div>
+
+  <div class="nav">
+    <button class="btn" id="prec" aria-label="Semaine précédente">‹ Semaine</button>
+    <h2 id="titreJour"></h2>
+    <button class="btn" id="auj">Aujourd’hui</button>
+    <button class="btn" id="suiv" aria-label="Semaine suivante">Semaine ›</button>
+  </div>
+
+  <div class="grid">
+    <section class="panel" aria-labelledby="hAjout">
+      <h3 id="hAjout" style="margin:0 0 12px">Nouvelle tâche</h3>
+      <form id="form">
+        <label>Titre<input id="titre" required maxlength="80" placeholder="Réviser le chapitre 3"></label>
+        <label>Date<input id="date" type="date" required></label>
+        <div class="row">
+          <label>Début<input id="debut" type="time" value="09:00" required></label>
+          <label>Durée (min)<input id="duree" type="number" min="5" step="5" value="60" required></label>
+        </div>
+        <div class="row">
+          <label>Catégorie
+            <select id="cat"><option>Travail</option><option>Études</option><option>Santé</option><option>Maison</option><option>Loisirs</option></select>
+          </label>
+          <label>Priorité
+            <select id="prio"><option value="haute">Haute</option><option value="normale" selected>Normale</option><option value="basse">Basse</option></select>
+          </label>
+        </div>
+        <button class="btn primary" type="submit">Ajouter la tâche</button>
+      </form>
+    </section>
+
+    <section class="panel" aria-live="polite">
+      <div class="stats">
+        <div><strong id="sFait">0/0</strong><span>tâches faites</span></div>
+        <div><strong id="sTemps">0 h</strong><span>temps planifié</span></div>
+        <div><strong id="sLibre">—</strong><span>entre 8 h et 20 h</span></div>
+      </div>
+      <div class="bar"><div id="barre"></div></div>
+      <ul id="liste"></ul>
+    </section>
+  </div>
+</main>
+
+<script>
+(function(){
+  var CLE = "planning:taches";
+  var taches = [];
+  try { taches = JSON.parse(localStorage.getItem(CLE) || "[]"); } catch(e) { taches = []; }
+  if (!Array.isArray(taches)) taches = [];
+
+  function sauver(){ try { localStorage.setItem(CLE, JSON.stringify(taches)); } catch(e) {} }
+  function iso(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+  function parse(s){ var p=s.split("-"); return new Date(+p[0], +p[1]-1, +p[2]); }
+  function min(h){ var p=h.split(":"); return +p[0]*60 + +p[1]; }
+  function hhmm(m){ return String(Math.floor(m/60)%24).padStart(2,"0")+":"+String(m%60).padStart(2,"0"); }
+  function duree(m){ var h=Math.floor(m/60), r=m%60; return h ? h+" h"+(r?" "+String(r).padStart(2,"0"):"") : r+" min"; }
+
+  var jour = iso(new Date());
+  var $ = function(id){ return document.getElementById(id); };
+  $("date").value = jour;
+
+  function debutSemaine(s){ var d=parse(s), k=(d.getDay()+6)%7; d.setDate(d.getDate()-k); return d; }
+
+  function rendreSemaine(){
+    var d0 = debutSemaine(jour), box = $("semaine");
+    box.innerHTML = "";
+    for (var i=0;i<7;i++){
+      var d = new Date(d0); d.setDate(d0.getDate()+i);
+      var s = iso(d);
+      var b = document.createElement("button");
+      b.className = "day" + (taches.some(function(t){return t.date===s;}) ? " has" : "");
+      b.setAttribute("aria-pressed", s===jour ? "true" : "false");
+      b.innerHTML = "<small>"+d.toLocaleDateString("fr-FR",{weekday:"short"})+"</small><b>"+d.getDate()+"</b><i></i>";
+      b.onclick = (function(x){ return function(){ jour=x; $("date").value=x; rendre(); }; })(s);
+      box.appendChild(b);
+    }
+  }
+
+  function rendre(){
+    rendreSemaine();
+    $("titreJour").textContent = parse(jour).toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+    var liste = taches.filter(function(t){ return t.date===jour; })
+                      .sort(function(a,b){ return min(a.debut)-min(b.debut); });
+    var ul = $("liste"); ul.innerHTML = "";
+    if (!liste.length){
+      ul.innerHTML = '<li style="display:block;border:0;background:none" class="vide">Rien de prévu ce jour-là. Ajoutez une tâche pour commencer.</li>';
+    }
+    liste.forEach(function(t, i){
+      var fin = min(t.debut) + t.duree;
+      var conflit = liste.some(function(u, j){ return j!==i && min(u.debut) < fin && min(t.debut) < min(u.debut)+u.duree; });
+      var li = document.createElement("li");
+      li.className = "p-"+t.prio + (t.fait ? " fait" : "");
+      var cb = document.createElement("input");
+      cb.type = "checkbox"; cb.checked = !!t.fait; cb.setAttribute("aria-label","Marquer comme faite");
+      cb.onchange = function(){ t.fait = cb.checked; sauver(); rendre(); };
+      var h = document.createElement("div"); h.className = "heure";
+      h.textContent = t.debut + " – " + hhmm(fin);
+      var c = document.createElement("div");
+      var ti = document.createElement("div"); ti.className = "titre"; ti.textContent = t.titre;
+      var me = document.createElement("div"); me.className = "meta";
+      me.textContent = t.cat + " · " + duree(t.duree) + " · priorité " + t.prio;
+      c.appendChild(ti); c.appendChild(me);
+      if (conflit){ var cf = document.createElement("div"); cf.className = "meta conflit"; cf.textContent = "Chevauche une autre tâche"; c.appendChild(cf); }
+      var x = document.createElement("button"); x.className = "suppr"; x.textContent = "✕"; x.setAttribute("aria-label","Supprimer la tâche");
+      x.onclick = function(){ taches = taches.filter(function(u){ return u.id!==t.id; }); sauver(); rendre(); };
+      li.appendChild(cb); li.appendChild(h); li.appendChild(c); li.appendChild(x);
+      ul.appendChild(li);
+    });
+
+    var faites = liste.filter(function(t){return t.fait;}).length;
+    var total = liste.reduce(function(s,t){return s+t.duree;},0);
+    $("sFait").textContent = faites+"/"+liste.length;
+    $("sTemps").textContent = duree(total);
+    $("sLibre").textContent = duree(Math.max(0, 720-total)) + " libres";
+    $("barre").style.width = (liste.length ? Math.round(faites/liste.length*100) : 0) + "%";
+  }
+
+  $("form").addEventListener("submit", function(e){
+    e.preventDefault();
+    taches.push({
+      id: Date.now()+"-"+Math.random().toString(36).slice(2,6),
+      titre: $("titre").value.trim(), date: $("date").value, debut: $("debut").value,
+      duree: Math.max(5, parseInt($("duree").value,10)||60), cat: $("cat").value, prio: $("prio").value, fait: false
+    });
+    sauver();
+    jour = $("date").value;
+    $("titre").value = "";
+    rendre();
+  });
+
+  function decaler(n){ var d=parse(jour); d.setDate(d.getDate()+n); jour=iso(d); $("date").value=jour; rendre(); }
+  $("prec").onclick = function(){ decaler(-7); };
+  $("suiv").onclick = function(){ decaler(7); };
+  $("auj").onclick = function(){ jour=iso(new Date()); $("date").value=jour; rendre(); };
+
+  rendre();
+})();
+</script>
+</body>
+</html>
